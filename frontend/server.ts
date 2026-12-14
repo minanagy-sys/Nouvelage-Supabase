@@ -107,6 +107,15 @@ export function app(): express.Express {
     });
   }
 
+  // Prize-wheel links. The token stays in the URL for the page's own script to
+  // read and post to /api/gift/*; this route only decides which file to serve,
+  // so it never needs to validate it. no-store because the page shows a prize
+  // tied to one person.
+  server.get('/g/:token', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(join(browserDistFolder, 'gift-page.html'));
+  });
+
   // Admin area: plain client-side rendering behind the login.
   server.get(['/admin', '/admin/*'], (req, res) => {
     res.sendFile(csrIndex);

@@ -60,6 +60,23 @@ export const config = {
     leadTeamId: Number.parseInt(env.ODOO_LEAD_TEAM_ID ?? '', 10) || null,
   },
 
+  // Seasonal prize wheel. Without GIFT_SECRET no link can be minted or
+  // verified, so every /api/gift request answers 404 and the feature is off.
+  gift: {
+    secret: (env.GIFT_SECRET ?? '').trim(),
+    adminKey: (env.GIFT_ADMIN_KEY ?? '').trim(),
+    linkBase: (env.GIFT_LINK_BASE ?? 'https://nouvelage.clinic').trim().replace(/\/+$/, ''),
+    // After this instant every endpoint answers 410 and the page says the
+    // campaign has ended. A date, not a deploy, retires the promotion.
+    endsAt: Date.parse(env.GIFT_ENDS_AT ?? '2027-02-01T00:00:00+02:00'),
+    // "prize:weight" pairs. Weights are relative, so they need not sum to 100.
+    odds: (env.GIFT_WHEEL_ODDS ?? '500:60,face:25,1000:10,1500:5')
+      .split(',')
+      .map((pair) => pair.split(':'))
+      .map(([prize, weight]) => [String(prize ?? '').trim(), Number.parseInt(weight ?? '', 10) || 0])
+      .filter(([prize]) => prize),
+  },
+
   corsOrigins: (env.CORS_ORIGINS ?? 'http://localhost:4200')
     .split(',')
     .map((origin) => origin.trim())

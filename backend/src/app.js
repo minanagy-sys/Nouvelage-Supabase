@@ -6,6 +6,7 @@ import rateLimit from 'express-rate-limit';
 import { config } from './config.js';
 import { contentRouter } from './routes/content.js';
 import { leadsRouter } from './routes/leads.js';
+import { giftRouter } from './routes/gift.js';
 import { adminAuthRouter } from './routes/admin/auth.js';
 import { adminContentRouter } from './routes/admin/content.js';
 import { adminBookingsRouter } from './routes/admin/bookings.js';
@@ -56,6 +57,7 @@ app.use('/assets/img', express.static(config.uploadsDir, {
 // Public API
 app.use('/api/content', contentRouter);
 app.use('/api', leadsRouter);
+app.use('/api/gift', giftRouter);
 
 // Admin API — everything behind JWT except login itself (inside auth router).
 app.use('/api/admin/auth', adminAuthRouter);

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nouvelage®</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,700;1,500&family=Inter:wght@400;500;600;700&family=Italianno&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{--espresso:#58382c;--caramel:#9e6e4a;--mocha:#755644;--peach:#ffd4b4;--dark:#3d251c}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{min-height:100vh;font-family:Inter,sans-serif;color:var(--espresso);background:#efe4da;display:flex;align-items:center;justify-content:center;padding:20px;overflow:hidden}
+  .bg{position:fixed;inset:0;width:100%;height:100%;border:0;pointer-events:none;z-index:0}
+  .ov{position:fixed;inset:0;background:rgba(42,26,19,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:1}
+  .wg-modal{z-index:2}
+  .skip{display:block;text-align:center;margin:14px auto 0;font-size:12px;color:var(--mocha);text-decoration:underline;background:none;border:0;cursor:pointer;font-family:inherit}
+  html[lang=ar] body{font-family:Tajawal,sans-serif}
+  .wg-modal{position:relative;background:linear-gradient(165deg,#fff,#fcf5f0);border-radius:18px;padding:36px 28px 30px;max-width:440px;width:100%;
+    box-shadow:0 40px 80px -20px rgba(0,0,0,.4),0 0 0 1px rgba(255,212,180,.3);overflow:hidden;animation:pop .5s cubic-bezier(.34,1.56,.64,1) both}
+  @keyframes pop{from{transform:scale(.85) translateY(20px);opacity:0}}
+  .wg-modal:before{content:"";position:absolute;top:0;left:0;right:0;height:6px;background:linear-gradient(90deg,var(--espresso),var(--caramel),#d4a864,var(--peach),#e8a598)}
+  .wg-modal-logos{display:flex;justify-content:center;margin-bottom:18px}
+  .wg-na-badge{height:50px;width:auto;filter:drop-shadow(0 6px 18px rgba(88,56,44,.22))}
+  .lang{position:absolute;top:14px;right:16px;font:600 12px Inter,sans-serif;color:var(--caramel);text-decoration:underline;cursor:pointer;background:none;border:0}
+  html[lang=ar] .lang{right:auto;left:16px}
+  .wg-spin-eyebrow{text-align:center;font-size:10px;font-weight:700;letter-spacing:.32em;text-transform:uppercase;color:var(--caramel);margin-bottom:6px}
+  html[lang=ar] .wg-spin-eyebrow{letter-spacing:.05em;font-size:12px}
+  .wg-spin-title{font-family:"Cormorant Garamond",serif;font-weight:500;font-size:clamp(26px,6vw,32px);text-align:center;color:var(--espresso);line-height:1.15;margin-bottom:4px}
+  html[lang=ar] .wg-spin-title{font-family:Tajawal,serif;font-weight:700;font-size:clamp(22px,5.5vw,28px)}
+  .accent{font-style:italic;color:var(--caramel)}
+  .wg-spin-sub{font-family:Italianno,cursive;font-size:28px;color:var(--caramel);text-align:center;line-height:1;margin-bottom:10px}
+  html[lang=ar] .wg-spin-sub{font-family:Tajawal,serif;font-size:18px;font-style:italic}
+  .wg-spin-stage{position:relative;width:280px;max-width:100%;margin:14px auto 12px;aspect-ratio:1/1}
+  .wg-spin-stage:before{content:"";position:absolute;inset:-12px;border-radius:50%;background:radial-gradient(circle,hsla(36,57%,61%,.35),transparent 70%);animation:halo 3.2s ease-in-out infinite}
+  @keyframes halo{50%{transform:scale(1.04);opacity:.7}}
+  .wg-spin-pointer{position:absolute;top:-8px;left:50%;transform:translateX(-50%);width:36px;height:46px;z-index:3;filter:drop-shadow(0 4px 6px rgba(0,0,0,.25))}
+  .wg-spin-wheel{position:relative;width:100%;height:100%;border-radius:50%;z-index:1;transition:transform 5.2s cubic-bezier(.12,.7,.12,1);
+    box-shadow:0 0 0 6px #fff,0 0 0 8px hsla(36,57%,61%,.5),0 24px 50px -12px rgba(88,56,44,.45)}
+  .wg-spin-wheel svg{width:100%;height:100%;display:block;border-radius:50%}
+  .seg-path{stroke:#fcf5f0;stroke-width:1.5}
+  .seg-amount{fill:#fff;font-family:"Cormorant Garamond",Tajawal,serif;font-weight:700;text-shadow:0 2px 6px rgba(0,0,0,.45)}
+  .seg-unit{fill:#fff;font-family:Inter,Tajawal,sans-serif;font-weight:600;letter-spacing:.28em;text-transform:uppercase;opacity:.9}
+  .wg-spin-btn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:88px;height:88px;z-index:2;border:5px solid #fff;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#fffaee 0,#fcf3e3 60%,#f0dcb6 100%);color:var(--espresso);font:700 14px Inter,sans-serif;letter-spacing:.22em;
+    text-transform:uppercase;cursor:pointer;box-shadow:0 0 0 2px hsla(36,57%,61%,.5),0 12px 26px -8px rgba(88,56,44,.45);transition:transform .18s}
+  html[lang=ar] .wg-spin-btn{font-family:Tajawal;letter-spacing:0;font-size:18px}
+  .wg-spin-btn:hover:not(:disabled){transform:translate(-50%,-50%) scale(1.05)}
+  .wg-spin-btn:disabled{opacity:.85;cursor:default}
+  .wg-spin-hint{color:var(--mocha);font-size:13px;line-height:1.5;text-align:center;margin-top:6px;font-style:italic}
+  .err{color:#a33;font-size:13px;text-align:center;min-height:16px;margin-top:6px}
+  .hide{display:none!important}
+  .res{text-align:center;animation:pop .5s ease both}
+  .res-eyebrow{font-size:10px;letter-spacing:.28em;text-transform:uppercase;color:var(--caramel);font-weight:600;margin-top:6px}
+  html[lang=ar] .res-eyebrow{letter-spacing:0;font-size:13px}
+  .res-prize{font-family:"Cormorant Garamond",serif;font-style:italic;font-size:clamp(26px,6.5vw,34px);line-height:1.15;margin-top:6px;color:var(--espresso)}
+  html[lang=ar] .res-prize{font-family:Tajawal;font-style:normal;font-weight:700;font-size:24px}
+  .res p{color:var(--mocha);font-size:14px;line-height:1.7;margin-top:8px}
+  .code-lbl{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--caramel);font-weight:600;margin-top:16px}
+  html[lang=ar] .code-lbl{letter-spacing:0;font-size:13px}
+  .code{display:inline-block;margin-top:6px;padding:9px 18px;border:1.5px dashed #d4a864;border-radius:10px;background:#fcf3e3;font:700 19px ui-monospace,monospace;letter-spacing:2px;color:var(--dark);direction:ltr}
+  .valid{font-size:12px;color:var(--mocha);margin-top:14px}
+  .wa{display:block;margin:18px auto 0;max-width:280px;background:linear-gradient(135deg,var(--espresso),var(--dark));color:#f2ddc2;text-decoration:none;border-radius:30px;padding:13px;font-weight:600}
+</style>
+</head>
+<body>
+<iframe class="bg" src="/" tabindex="-1" aria-hidden="true"></iframe><div class="ov"></div>
+<div class="wg-modal">
+  <button class="lang" id="langBtn"></button>
+  <div class="wg-modal-logos">
+    <svg viewBox="0 0 280 80" class="wg-na-badge" direction="ltr" style="direction:ltr" role="img" aria-label="Nouvelage Aesthetic Clinics"><defs><linearGradient id="naGold" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#F2DDC2"/><stop offset="40%" stop-color="#E5BE96"/><stop offset="75%" stop-color="#C2956A"/><stop offset="100%" stop-color="#A6764F"/></linearGradient></defs><rect x="0" y="0" width="280" height="80" rx="10" fill="#3d251c"/><text x="140" y="48" text-anchor="middle" font-family="'Cormorant Garamond',serif" font-size="44" font-weight="400" letter-spacing="0.5" fill="url(#naGold)">nouvelage<tspan font-size="11" baseline-shift="super" letter-spacing="0" fill="#E5BE96">®</tspan></text><text x="140" y="66" text-anchor="middle" font-family="Inter,sans-serif" font-size="8" font-weight="500" letter-spacing="5" fill="#E5BE96" fill-opacity="0.92">AESTHETIC CLINICS</text></svg>
+  </div>
+
+  <div id="play">
+    <div class="wg-spin-eyebrow" data-t="eyebrow"></div>
+    <h2 class="wg-spin-title" id="title"></h2>
+    <div class="wg-spin-sub" data-t="sub"></div>
+    <div class="wg-spin-stage">
+      <svg viewBox="0 0 36 46" class="wg-spin-pointer"><defs><linearGradient id="pg" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#58382C"/><stop offset="100%" stop-color="#3d251c"/></linearGradient></defs><path d="M 18 4 L 30 4 L 30 26 L 18 42 L 6 26 L 6 4 Z" fill="url(#pg)" stroke="#FCF5F0" stroke-width="2"/><circle cx="18" cy="15" r="3" fill="#D4A864"/></svg>
+      <div class="wg-spin-wheel" id="wheel"><svg viewBox="-100 -100 200 200" id="wsvg" style="direction:ltr"></svg></div>
+      <button class="wg-spin-btn" id="spin" data-t="spin"></button>
+    </div>
+    <p class="wg-spin-hint" data-t="hint"></p>
+    <p class="err" id="err"></p>
+    <a class="skip" href="/" data-t="skip"></a>
+  </div>
+
+  <div id="result" class="res hide">
+    <div class="res-eyebrow" data-t="resEyebrow"></div>
+    <div class="res-prize" data-t="prize"></div>
+    <p id="who"></p>
+    <div id="giftBox" class="hide"><div class="code-lbl" data-t="giftLbl"></div><span class="code" id="gcode"></span></div>
+    <div id="codeBox" class="hide"><div class="code-lbl" data-t="hydraLbl"></div><span class="code" id="code"></span></div>
+    <div class="valid" data-t="valid"></div>
+    <a class="wa" href="https://wa.me/201000312528?text=BOOK" data-t="book"></a>
+  </div>
+</div>
+<script>
+const T={
+ en:{eyebrow:'Your New Year gift',skip:'Skip',title:n=>'Spin to reveal your <span class="accent">New Year gift</span>',sub:'every spin wins ✨',spin:'Spin',
+   hint:'Tap SPIN to reveal your guaranteed gift',resEyebrow:'Congratulations',prize:'500 EGP or a free HydraFacial',
+   who:n=>(n?n+', you':'You')+' have one gift code: 500 EGP off or a free HydraFacial. Show it at reception.',giftLbl:'Your gift code',hydraLbl:'Free HydraFacial Basic code',
+   valid:'Valid until 31 January 2027',book:'Book on WhatsApp',ended:'This offer has ended.',bad:'This link is not valid. Message us on WhatsApp.',fail:'Something went wrong, try again shortly.',lang:'العربية'},
+ ar:{eyebrow:'هدية السنة الجديدة',skip:'تخطّى',title:n=>'لفّي لتظهر <span class="accent">هديتك</span>',sub:'كل لفّة بتكسب ✨',spin:'لفّي',
+   hint:'اضغطي «لفّي» لتظهر هديتك المضمونة · لفّة واحدة',resEyebrow:'مبروك',prize:'٥٠٠ جنيه أو هيدرافيشيال مجاني',
+   who:n=>(n?n+'، ':'')+'ليكي كود هدية واحد: خصم ٥٠٠ جنيه أو هيدرافيشيال مجاني، قوليه للريسبشن.',giftLbl:'كود هديتك',hydraLbl:'كود هيدرافيشيال بيزك مجاني',
+   valid:'صالحة لحد ٣١ يناير ٢٠٢٧',book:'احجزي على واتساب',ended:'العرض خلص.',bad:'اللينك ده مش شغال. كلمينا على واتساب.',fail:'حصلت مشكلة، جربي تاني بعد شوية.',lang:'English'}
+};
+const SEG=[
+ {k:'win',a:{en:'500',ar:'٥٠٠'},u:{en:'EGP',ar:'جنيه'},c:'#58382C',fs:13},
+ {k:'x',a:{en:'1,000',ar:'١٬٠٠٠'},u:{en:'EGP',ar:'جنيه'},c:'#FFD4B4',fs:13},
+ {k:'x',a:{en:'1,500',ar:'١٬٥٠٠'},u:{en:'EGP',ar:'جنيه'},c:'#C3A494',fs:13},
+ {k:'x',a:{en:'HydraFacial',ar:'هيدرافيشيال'},u:{en:'Free',ar:'مجاني'},c:'#b8966a',fs:11},
+ {k:'x',a:{en:'One Free',ar:'جلسة'},u:{en:'Session',ar:'مجانية'},c:'#3d251c',fs:11},
+];
+let lang='en';
+try{const q=new URLSearchParams(location.search).get('lang');if(q==='en'||q==='ar')lang=q;}catch(e){}
+let fname='';
+const $=id=>document.getElementById(id);
+function drawWheel(){
+  const n=SEG.length,a=Math.PI*2/n,x=(100*Math.sin(a/2)).toFixed(4),y=(-100*Math.cos(a/2)).toFixed(4);
+  $('wsvg').innerHTML=SEG.map((s,i)=>`<g transform="rotate(${i*360/n})"><path class="seg-path" d="M 0 0 L ${-x} ${y} A 100 100 0 0 1 ${x} ${y} Z" fill="${s.c}"/><g transform="rotate(-90 0 -68)"><text x="0" y="-76" text-anchor="middle" dominant-baseline="central" class="seg-amount" font-size="${s.fs}">${s.a[lang]}</text><text x="0" y="-60" text-anchor="middle" dominant-baseline="central" font-size="8.5" class="seg-unit">${s.u[lang]}</text></g></g>`).join('')+'<circle r="14" fill="#FCF5F0"/><circle r="9" fill="#D4A864"/>';
+}
+function render(){
+  const t=T[lang];document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
+  document.querySelectorAll('[data-t]').forEach(e=>{e.textContent=t[e.dataset.t]});
+  $('title').innerHTML=t.title(fname);$('who').textContent=t.who(fname);$('langBtn').textContent=t.lang;drawWheel();
+}
+$('langBtn').onclick=()=>{lang=lang==='en'?'ar':'en';render();};
+function show(r){
+  $('play').classList.add('hide');
+  if(r.gift_code){$('gcode').textContent=r.gift_code;$('giftBox').classList.remove('hide');}
+  if(r.code){$('code').textContent=r.code;$('codeBox').classList.remove('hide');}
+  $('result').classList.remove('hide');
+}
+async function api(p,b){const r=await fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'error');return j;}
+const token=location.pathname.split('/').filter(Boolean).pop();
+render();if(document.fonts)document.fonts.ready.then(drawWheel);
+(async()=>{try{const s=await api('/api/gift/status',{token});fname=(s.first_name||'').replace(/[<>&"]/g,'');render();if(s.spun)show(s);}
+  catch(e){$('spin').disabled=true;$('err').textContent=e.message==='ended'?T[lang].ended:T[lang].bad;}})();
+$('spin').onclick=async()=>{
+  const b=$('spin');b.disabled=true;
+  try{const r=await api('/api/gift/spin',{token});
+    const idx=SEG.map((s,i)=>s.k==='win'?i:-1).filter(i=>i>=0),i=idx[Math.floor(Math.random()*idx.length)];
+    $('wheel').style.transform='rotate('+(360*6-i*360/SEG.length)+'deg)';
+    setTimeout(()=>show(r),5400);
+  }catch(e){b.disabled=false;$('err').textContent=T[lang].fail;}
+};
+</script>
+</body>
+</html>
