@@ -79,12 +79,29 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
+      # Until the droplet secrets exist, the build above is still worth
+      # running — it proves the code compiles. Say so plainly and stop,
+      # rather than failing on a missing key and looking like a broken build.
+      - name: Are the deployment secrets configured?
+        id: guard
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          if [ -z "${DEPLOY_HOST:-}" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::DEPLOY_HOST is not set — built and verified, nothing shipped. See deploy/SERVER-SETUP.md step 8."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/download-artifact@v4
+        if: steps.guard.outputs.configured == 'true'
         with:
           name: release
           path: release
 
       - name: Authorise the SSH session
+        if: steps.guard.outputs.configured == 'true'
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -98,6 +115,7 @@ jobs:
           ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
 
       - name: Ship the release
+        if: steps.guard.outputs.configured == 'true'
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -117,6 +135,7 @@ jobs:
             release/ "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH}/"
 
       - name: Install, migrate, restart
+        if: steps.guard.outputs.configured == 'true'
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
