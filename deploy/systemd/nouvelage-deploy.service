@@ -1,0 +1,14 @@
+[Unit]
+Description=Nouvelage — pull and deploy the latest release
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/var/www/nouvelage-website/deploy/pull-deploy.sh
+Environment=TARGET=/var/www/nouvelage-website
+# Runs as root: it restarts units and writes into /var/www.
+User=root
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=nouvelage-deploy

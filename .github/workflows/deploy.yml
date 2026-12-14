@@ -1,31 +1,32 @@
-name: Deploy
+name: Build and publish release
 
-# Build here, ship a finished artefact there.
+# Pull-based deployment. Nothing here can reach the droplet, and the droplet
+# holds no credential that can write to this repository — so neither side can
+# be used to attack the other, and GitHub stores no SSH key at all.
 #
-# The droplet never compiles and never needs a git remote: it receives a
-# directory, installs production dependencies, migrates, and restarts two
-# services. A broken build therefore fails in CI, where nobody is looking at
-# the site, rather than halfway through a deployment.
+#   push to main  ->  build here  ->  commit the result to the `release` branch
+#   droplet timer ->  git pull release  ->  install, migrate, restart
 #
-# Required repository secrets:
-#   DEPLOY_HOST      droplet address, e.g. 178.62.247.56
-#   DEPLOY_USER      ssh user, e.g. root
-#   DEPLOY_SSH_KEY   private key whose public half is in that user's
-#                    authorized_keys (ed25519, no passphrase)
-#   DEPLOY_PATH      target directory, e.g. /var/www/nouvelage-website
+# The droplet never compiles. That matters on this host: ten other apps share
+# its memory, and an Angular build competing with them is how unrelated sites
+# start getting OOM-killed.
+#
+# No secrets to configure. GITHUB_TOKEN is issued per run by Actions.
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
-  # Never let two deployments overlap on one host.
-  group: deploy-production
+  group: release
   cancel-in-progress: false
 
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,10 +34,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: npm ci
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Check every backend module parses
         working-directory: backend
@@ -45,102 +44,46 @@ jobs:
           find src scripts \( -name '*.js' -o -name '*.mjs' \) -print0 \
             | xargs -0 -n1 node --check
 
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
       - name: Build the Angular app (browser + SSR)
         working-directory: frontend
         run: npm run build:prod
 
-      - name: Assemble the release
+      - name: Assemble the release tree
         run: |
           set -eu
           mkdir -p release/backend release/frontend
 
-          # Backend source only: the droplet installs its own dependencies, so
+          # Backend source only. The droplet installs its own dependencies so
           # native modules (sharp, bcrypt) are built for the machine that runs
-          # them rather than for the CI runner.
+          # them rather than for this runner.
           cp -r backend/src backend/scripts backend/db release/backend/
           cp backend/package.json backend/package-lock.json release/backend/
 
-          # Frontend: the compiled bundle plus the manifest needed to install
-          # the handful of runtime dependencies the SSR server imports.
           cp -r frontend/dist release/frontend/dist
           cp frontend/package.json frontend/package-lock.json release/frontend/
 
           cp -r deploy release/deploy
           echo "${GITHUB_SHA}" > release/BUILD_ID
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release
-          path: release
-          retention-days: 7
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment: production
-    steps:
-      # Until the droplet secrets exist, the build above is still worth
-      # running — it proves the code compiles. Say so plainly and stop,
-      # rather than failing on a missing key and looking like a broken build.
-      - name: Are the deployment secrets configured?
-        id: guard
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-        run: |
-          if [ -z "${DEPLOY_HOST:-}" ]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::DEPLOY_HOST is not set — built and verified, nothing shipped. See deploy/SERVER-SETUP.md step 8."
-          else
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - uses: actions/download-artifact@v4
-        if: steps.guard.outputs.configured == 'true'
-        with:
-          name: release
-          path: release
-
-      - name: Authorise the SSH session
-        if: steps.guard.outputs.configured == 'true'
-        env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      - name: Publish the release branch
         run: |
           set -eu
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
-          chmod 600 ~/.ssh/id_deploy
-          # Pin the host key so a later impersonation fails instead of
-          # silently handing the deployment to someone else.
-          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          cd release
+          git init -q -b release
+          git config user.name  'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -q -m "Build ${GITHUB_SHA}"
 
-      - name: Ship the release
-        if: steps.guard.outputs.configured == 'true'
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-        run: |
-          set -eu
-          # --delete keeps the target identical to the build EXCEPT for what
-          # the server owns and a deployment must never overwrite: the live
-          # .env, uploaded media, and the node_modules it installed itself.
-          rsync -az --delete \
-            -e "ssh -i ~/.ssh/id_deploy -o BatchMode=yes" \
-            --exclude 'backend/.env' \
-            --exclude 'backend/node_modules' \
-            --exclude 'frontend/node_modules' \
-            --exclude 'frontend/dist/nouvelage-angular/browser/assets/img/media-library' \
-            --exclude 'frontend/dist/nouvelage-angular/browser/assets/img/uploads' \
-            release/ "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH}/"
+          # A single orphan commit each time: the branch is an artefact, not a
+          # history, so it never accumulates. Git still stores each unchanged
+          # file once, so the 37MB of images cost nothing after the first push.
+          git push -q --force \
+            "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" \
+            release:release
 
-      - name: Install, migrate, restart
-        if: steps.guard.outputs.configured == 'true'
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-        run: |
-          set -eu
-          ssh -i ~/.ssh/id_deploy -o BatchMode=yes "${DEPLOY_USER}@${DEPLOY_HOST}" \
-            "DEPLOY_PATH='${DEPLOY_PATH}' bash -s" < release/deploy/remote-release.sh
+          echo "::notice::Published ${GITHUB_SHA:0:12} to the release branch. The droplet picks it up within two minutes."

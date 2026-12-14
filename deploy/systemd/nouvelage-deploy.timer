@@ -1,0 +1,12 @@
+[Unit]
+Description=Check for a new Nouvelage release every two minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+# Without this every host with this timer would check on the same second.
+RandomizedDelaySec=20s
+Unit=nouvelage-deploy.service
+
+[Install]
+WantedBy=timers.target

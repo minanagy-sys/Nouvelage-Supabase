@@ -17,6 +17,8 @@ TARGET=/var/www/nouvelage-website
 OLD_SITE=/var/www/nouvelage
 MYSQL_CONTAINER=nouvelage-mysql
 MYSQL_PORT=3307
+# Override if the repository ever moves.
+REPO_SLUG=${REPO_SLUG:-error-team-yv/Nouvelage-Website}
 
 say()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[33m    ! %s\033[0m\n' "$*"; }
@@ -36,7 +38,7 @@ else
   if command -v node >/dev/null; then
     warn "node $(node -v) is installed and other apps on this machine use it."
     warn "Installing Node 22 will upgrade it for ALL of them."
-    read -r -p "    Continue? [y/N] " reply </dev/tty
+    if [ -r /dev/tty ]; then read -r -p "    Continue? [y/N] " reply </dev/tty; else reply=n; fi
     [ "$reply" = y ] || { echo "Stopped. Install Node 22 yourself, then re-run."; exit 1; }
   fi
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
@@ -190,56 +192,107 @@ systemctl daemon-reload
 systemctl enable nouvelage-api nouvelage-ssr >/dev/null 2>&1
 ok "enabled (they start on the first deployment)"
 
+
 # ---------------------------------------------------------------------------
-say "6/7  Deploy key for GitHub Actions"
+say "6/7  Read-only deploy key and the release checkout"
 # ---------------------------------------------------------------------------
-KEY=/root/.ssh/github-deploy
+# The droplet PULLS. This key can read the repository and nothing else, and
+# GitHub never holds a credential that can reach this machine.
+KEY=/root/.ssh/nouvelage-release
 if [ -f "$KEY" ]; then
   ok "key already exists at $KEY"
 else
   mkdir -p /root/.ssh && chmod 700 /root/.ssh
-  ssh-keygen -t ed25519 -f "$KEY" -N '' -C 'github-actions-nouvelage' >/dev/null
+  ssh-keygen -t ed25519 -f "$KEY" -N '' -C 'nouvelage-droplet-readonly' >/dev/null
   ok "generated"
 fi
-touch /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys
-grep -qxF "$(cat "${KEY}.pub")" /root/.ssh/authorized_keys || cat "${KEY}.pub" >> /root/.ssh/authorized_keys
-ok "public half authorised"
 
-# ---------------------------------------------------------------------------
-say "7/7  What to put in GitHub"
-# ---------------------------------------------------------------------------
-cat <<EOS
+# Pin GitHub's host key so the first fetch cannot be answered by someone else.
+ssh-keyscan -t ed25519 github.com 2>/dev/null >> /root/.ssh/known_hosts
+sort -u -o /root/.ssh/known_hosts /root/.ssh/known_hosts
 
-  Repository → Settings → Secrets and variables → Actions → New secret
+GIT_SSH_COMMAND="ssh -i $KEY -o IdentitiesOnly=yes -o BatchMode=yes"
+export GIT_SSH_COMMAND
 
-    DEPLOY_HOST    $(curl -s --max-time 5 ifconfig.me 2>/dev/null || echo '<this droplet>')
-    DEPLOY_USER    root
-    DEPLOY_PATH    ${TARGET}
-    DEPLOY_SSH_KEY  (the private key below, every line including BEGIN/END)
+if git -C "$TARGET" rev-parse --git-dir >/dev/null 2>&1; then
+  ok "release checkout already set up"
+else
+  cat <<EOS
+
+  Add this PUBLIC key to the repository, as a deploy key:
+
+    github.com/${REPO_SLUG} → Settings → Deploy keys → Add deploy key
+    Title: droplet (read-only)     Leave "Allow write access" UNCHECKED
+
+  ------------------------------------------------------------------
+$(cat "${KEY}.pub")
+  ------------------------------------------------------------------
 
 EOS
-echo "  ----- DEPLOY_SSH_KEY -----"
-cat "$KEY"
-echo "  ----- end -----"
-cat <<'EOS'
+  if [ -r /dev/tty ]; then
+    read -r -p "  Press Enter once the key is saved on GitHub… " _ </dev/tty
+  else
+    warn "no terminal attached, so I cannot wait here."
+    warn "Save the key above on GitHub, then run this script again."
+    exit 0
+  fi
 
-  This is a private key. Paste it into the GitHub secret form and nowhere
-  else — not into a chat, an issue, or a commit.
+  git init -q "$TARGET"
+  git -C "$TARGET" remote add origin "git@github.com:${REPO_SLUG}.git" 2>/dev/null \
+    || git -C "$TARGET" remote set-url origin "git@github.com:${REPO_SLUG}.git"
 
-  Once the four secrets are saved, push to main (or re-run the Deploy
-  workflow). The code lands, dependencies install, the schema is created
-  and both services start.
+  if git -C "$TARGET" fetch -q --depth 1 origin release 2>/dev/null; then
+    git -C "$TARGET" checkout -q --force FETCH_HEAD
+    chown -R www-data:www-data "$TARGET"
+    ok "release branch checked out"
+  else
+    warn "could not fetch the release branch."
+    warn "Either the key is not saved yet, or no build has run on main."
+    warn "Fix that, then re-run this script — nothing else needs redoing."
+  fi
+fi
 
-  AFTER that first deployment, still to do:
-    - copy the media across:
-        rsync -a /var/www/nouvelage/public/assets/img/media-library/ \
-                 /var/www/nouvelage-website/frontend/dist/nouvelage-angular/browser/assets/img/media-library/
-    - import the live content (see MIGRATION.md — bookings,
-      contact_submissions and settings need the pg_dump route)
-    - create the admin account:
-        cd /var/www/nouvelage-website/backend
+# ---------------------------------------------------------------------------
+say "7/7  The deploy timer"
+# ---------------------------------------------------------------------------
+if [ -f "$TARGET/deploy/pull-deploy.sh" ]; then
+  install -m 755 "$TARGET/deploy/systemd/nouvelage-deploy.service" /etc/systemd/system/
+  install -m 644 "$TARGET/deploy/systemd/nouvelage-deploy.timer"   /etc/systemd/system/
+  chmod +x "$TARGET/deploy/pull-deploy.sh"
+  systemctl daemon-reload
+  systemctl enable --now nouvelage-deploy.timer >/dev/null 2>&1
+  ok "checking for a new build every two minutes"
+else
+  warn "the release branch is not checked out yet, so the timer was not installed."
+  warn "Re-run this script once the deploy key works."
+fi
+
+cat <<EOS
+
+  ------------------------------------------------------------------
+  Done. Nothing in this script touched ${OLD_SITE} or nginx —
+  the live site is exactly as it was.
+
+  From here the droplet deploys itself: push to main, Actions builds,
+  and within two minutes this machine picks it up.
+
+    watch it:      journalctl -u nouvelage-deploy -f
+    force a check: systemctl start nouvelage-deploy
+
+  STILL TO DO, after the first deployment lands:
+
+   1. media (this is also how the four doctors missing from git arrive)
+        rsync -a ${OLD_SITE}/public/assets/img/media-library/ \\
+          ${TARGET}/frontend/dist/nouvelage-angular/browser/assets/img/media-library/
+        chown -R www-data:www-data ${TARGET}/frontend/dist
+
+   2. content — see MIGRATION.md. bookings, contact_submissions and
+      settings are NOT in the public export; they need the pg_dump route.
+
+   3. the admin account
+        cd ${TARGET}/backend
         ADMIN_EMAIL=admin@nouvelage.com ADMIN_PASSWORD='...' npm run create-admin
 
-  Nothing here touched /var/www/nouvelage or nginx. The live site is
-  exactly as it was.
+   4. test on a spare hostname BEFORE pointing nouvelage.clinic anywhere.
+  ------------------------------------------------------------------
 EOS
