@@ -25,10 +25,23 @@ async function main() {
   });
 
   try {
-    await connection.query(
-      `CREATE DATABASE IF NOT EXISTS \`${config.db.database}\`
-       DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
-    );
+    // A managed MySQL — RDS, DigitalOcean, or a container whose MYSQL_DATABASE
+    // already made it — grants the app user rights on ONE database and refuses
+    // CREATE DATABASE even with IF NOT EXISTS. That refusal is only fatal if
+    // the database is then missing, so judge by whether USE succeeds.
+    try {
+      await connection.query(
+        `CREATE DATABASE IF NOT EXISTS \`${config.db.database}\`
+         DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
+      );
+    } catch (error) {
+      const denied = ['ER_DBACCESS_DENIED_ERROR', 'ER_SPECIFIC_ACCESS_DENIED_ERROR', 'ER_ACCESS_DENIED_ERROR'];
+      if (!denied.includes(error.code)) throw error;
+      console.log(
+        `[setup-db] not allowed to create databases — expecting '${config.db.database}' to exist already`,
+      );
+    }
+
     await connection.query(`USE \`${config.db.database}\``);
 
     for (const file of ['schema.sql', 'admin-schema.sql', 'seed.sql']) {

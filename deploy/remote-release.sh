@@ -26,8 +26,11 @@ echo "==> Installing production dependencies"
 ( cd backend  && npm ci --omit=dev --no-audit --no-fund )
 ( cd frontend && npm ci --omit=dev --no-audit --no-fund )
 
-echo "==> Applying database migrations"
-( cd backend && npm run migrate )
+echo "==> Applying the schema and any pending migrations"
+# setup-db is idempotent (IF NOT EXISTS / INSERT IGNORE), so running it every
+# time costs nothing and means the FIRST deployment onto a fresh database
+# needs no separate manual step.
+( cd backend && npm run setup-db && npm run migrate )
 
 echo "==> Restarting services"
 systemctl restart nouvelage-api
