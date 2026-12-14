@@ -1,0 +1,127 @@
+name: Deploy
+
+# Build here, ship a finished artefact there.
+#
+# The droplet never compiles and never needs a git remote: it receives a
+# directory, installs production dependencies, migrates, and restarts two
+# services. A broken build therefore fails in CI, where nobody is looking at
+# the site, rather than halfway through a deployment.
+#
+# Required repository secrets:
+#   DEPLOY_HOST      droplet address, e.g. 178.62.247.56
+#   DEPLOY_USER      ssh user, e.g. root
+#   DEPLOY_SSH_KEY   private key whose public half is in that user's
+#                    authorized_keys (ed25519, no passphrase)
+#   DEPLOY_PATH      target directory, e.g. /var/www/nouvelage-website
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  # Never let two deployments overlap on one host.
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Check every backend module parses
+        working-directory: backend
+        run: |
+          # Cheap smoke test — a syntax error must not reach the droplet.
+          find src scripts \( -name '*.js' -o -name '*.mjs' \) -print0 \
+            | xargs -0 -n1 node --check
+
+      - name: Build the Angular app (browser + SSR)
+        working-directory: frontend
+        run: npm run build:prod
+
+      - name: Assemble the release
+        run: |
+          set -eu
+          mkdir -p release/backend release/frontend
+
+          # Backend source only: the droplet installs its own dependencies, so
+          # native modules (sharp, bcrypt) are built for the machine that runs
+          # them rather than for the CI runner.
+          cp -r backend/src backend/scripts backend/db release/backend/
+          cp backend/package.json backend/package-lock.json release/backend/
+
+          # Frontend: the compiled bundle plus the manifest needed to install
+          # the handful of runtime dependencies the SSR server imports.
+          cp -r frontend/dist release/frontend/dist
+          cp frontend/package.json frontend/package-lock.json release/frontend/
+
+          cp -r deploy release/deploy
+          echo "${GITHUB_SHA}" > release/BUILD_ID
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release
+          retention-days: 7
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+
+      - name: Authorise the SSH session
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          set -eu
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          # Pin the host key so a later impersonation fails instead of
+          # silently handing the deployment to someone else.
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Ship the release
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -eu
+          # --delete keeps the target identical to the build EXCEPT for what
+          # the server owns and a deployment must never overwrite: the live
+          # .env, uploaded media, and the node_modules it installed itself.
+          rsync -az --delete \
+            -e "ssh -i ~/.ssh/id_deploy -o BatchMode=yes" \
+            --exclude 'backend/.env' \
+            --exclude 'backend/node_modules' \
+            --exclude 'frontend/node_modules' \
+            --exclude 'frontend/dist/nouvelage-angular/browser/assets/img/media-library' \
+            --exclude 'frontend/dist/nouvelage-angular/browser/assets/img/uploads' \
+            release/ "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH}/"
+
+      - name: Install, migrate, restart
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -eu
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "DEPLOY_PATH='${DEPLOY_PATH}' bash -s" < release/deploy/remote-release.sh

@@ -1,0 +1,28 @@
+[Unit]
+Description=Nouvelage Angular SSR server
+After=network-online.target nouvelage-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/var/www/nouvelage-website/frontend
+Environment=NODE_ENV=production
+Environment=PORT=4200
+ExecStart=/usr/bin/node dist/nouvelage-angular/server/server.mjs
+Restart=always
+RestartSec=3
+User=www-data
+Group=www-data
+
+# Renders pages; writes nothing.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=nouvelage-ssr
+
+[Install]
+WantedBy=multi-user.target

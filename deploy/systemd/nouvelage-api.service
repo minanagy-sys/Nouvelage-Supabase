@@ -1,0 +1,29 @@
+[Unit]
+Description=Nouvelage API (Express + MySQL)
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/var/www/nouvelage-website/backend
+EnvironmentFile=/var/www/nouvelage-website/backend/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node src/server.js
+Restart=always
+RestartSec=3
+User=www-data
+Group=www-data
+
+# The API reads and writes uploaded media and nothing else on this machine.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/www/nouvelage-website/frontend/dist/nouvelage-angular/browser/assets/img
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=nouvelage-api
+
+[Install]
+WantedBy=multi-user.target
