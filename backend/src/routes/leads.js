@@ -4,6 +4,7 @@ import rateLimit from 'express-rate-limit';
 import { config } from '../config.js';
 import { query } from '../db.js';
 import { createBooking } from '../repositories/bookings.js';
+import { odooConfigured, odooKw, resetOdooSession, websiteSource } from '../services/odoo.js';
 
 // Public write endpoints: bookings (appointment requests + checkout orders)
 // and the contact form. Submitter IPs are stored only as salted SHA-256
@@ -85,4 +86,78 @@ leadsRouter.post('/contact', submitLimiter, async (req, res, next) => {
 
     res.status(201).json({ success: true });
   } catch (error) { next(error); }
+});
+
+// ---------------------------------------------------------------------------
+// Website lead -> Odoo CRM
+// ---------------------------------------------------------------------------
+// Every public form posts a copy here so sales see it in the CRM. This is a
+// SIDE CHANNEL: the authoritative record is already in MySQL via /bookings or
+// /contact, so a failure here loses a CRM card, never the enquiry itself.
+
+const leadLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const escapeHtml = (value) =>
+  String(value).replace(/[&<>"']/g, (char) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+
+// Odoo's description is an HTML field, so the submitted text is escaped rather
+// than stripped — a patient called "Marie & Co" keeps their name.
+function describeLead(body) {
+  return [
+    ['Form', clip(body.formType ?? body.source, 60)],
+    ['Page', clip(body.url, 300)],
+    ['Email', clip(body.email, 120)],
+    ['Birthday', clip(body.birthday, 20)],
+    ['Preferred branch', clip(body.branch, 80)],
+    ['Topic', clip(body.topic, 120)],
+    ['Preferred doctor', clip(body.doctor, 80)],
+    ['Interested treatment', clip(body.treatment, 160)],
+    ['Message', clip(body.message, 1500)],
+  ]
+    .filter(([, value]) => value)
+    .map(([label, value]) => `<p><b>${escapeHtml(label)}:</b> ${escapeHtml(value)}</p>`)
+    .join('');
+}
+
+leadsRouter.post('/lead', leadLimiter, async (req, res) => {
+  if (!odooConfigured()) {
+    // Not an error the visitor caused, and not one they can act on.
+    return res.status(503).json({ ok: false, error: 'CRM is not configured' });
+  }
+
+  const body = req.body ?? {};
+  const name = clip(body.name, 120)?.trim();
+  const phone = clip(body.phone, 30)?.replace(/[^\d+]/g, '') ?? '';
+
+  if (!name || phone.replace(/\D/g, '').length < 8) {
+    return res.status(400).json({ ok: false, error: 'A name and a valid phone number are required' });
+  }
+
+  try {
+    const values = {
+      name: `Website - ${name}`,
+      contact_name: name,
+      phone,
+      email_from: clip(body.email, 120) || false,
+      source_id: await websiteSource(),
+      description: describeLead(body),
+    };
+    if (config.odoo.leadUserId) values.user_id = config.odoo.leadUserId;
+    if (config.odoo.leadTeamId) values.team_id = config.odoo.leadTeamId;
+
+    const id = await odooKw('crm.lead', 'create', [values]);
+    console.log(`[api] website lead -> odoo crm.lead ${id}`);
+    return res.json({ ok: true });
+  } catch (error) {
+    // A stale uid is the usual cause; drop it so the next lead re-authenticates.
+    resetOdooSession();
+    console.error(`[api] website lead to Odoo failed: ${error.message}`);
+    return res.status(502).json({ ok: false, error: 'CRM is unavailable' });
+  }
 });

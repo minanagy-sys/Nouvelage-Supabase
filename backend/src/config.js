@@ -48,6 +48,18 @@ export const config = {
 
   ipHashSalt,
 
+  // Odoo CRM. Website form submissions become crm.lead records with source
+  // "Website". Leaving ODOO_URL or ODOO_API_KEY unset disables the push
+  // entirely — the lead still lands in MySQL, it just never reaches sales.
+  odoo: {
+    url: (env.ODOO_URL ?? '').trim().replace(/\/+$/, ''),
+    db: (env.ODOO_DB ?? '').trim(),
+    login: (env.ODOO_LOGIN ?? '').trim(),
+    apiKey: (env.ODOO_API_KEY ?? '').trim(),
+    leadUserId: Number.parseInt(env.ODOO_LEAD_USER_ID ?? '', 10) || null,
+    leadTeamId: Number.parseInt(env.ODOO_LEAD_TEAM_ID ?? '', 10) || null,
+  },
+
   corsOrigins: (env.CORS_ORIGINS ?? 'http://localhost:4200')
     .split(',')
     .map((origin) => origin.trim())

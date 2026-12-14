@@ -1496,6 +1496,14 @@ export class ServicesComponent implements OnInit, AfterViewInit, OnDestroy {
           });
         });
 
+        // Mirror the enquiry into Odoo CRM. Fire-and-forget: the booking above
+        // is the record of truth, so a CRM outage must not block the visitor.
+        fetch(`${environment.apiUrl}/lead`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...formData, formType: 'Services Page', url: window.location.href })
+        }).catch(() => { /* side channel */ });
+
         // Send to Google Sheets
         await fetch('https://script.google.com/macros/s/AKfycbx2beL5br2VzfCoXryODQ-_UqnsGd4M0bhVYRGM6-nfpg1LRV9Bi65Cy3hQlFmoz0_e7A/exec', {
           method: 'POST',

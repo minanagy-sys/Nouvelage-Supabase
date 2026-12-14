@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { environment } from '../../environments/environment';
 
 interface FormData {
   name: string;
@@ -39,6 +40,11 @@ export class GoogleSheetsService {
 
     console.log('📤 Sending to Google Sheets:', dataToSend);
 
+    // Mirror the submission into Odoo CRM. Fire-and-forget on purpose: the
+    // enquiry is already saved in MySQL by the caller, so a CRM outage must
+    // not make the visitor wait or see an error.
+    this.sendToCrm(dataToSend);
+
     try {
       await fetch(this.GOOGLE_SHEETS_URL, {
         method: 'POST',
@@ -56,6 +62,15 @@ export class GoogleSheetsService {
       console.error('❌ Error sending data:', error);
       return { success: false, error: (error as Error).message };
     }
+  }
+
+  /** Post one submission to the CRM endpoint. Never throws. */
+  sendToCrm(payload: Record<string, unknown>): void {
+    fetch(`${environment.apiUrl}/lead`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).catch(() => { /* CRM is a side channel — the lead is already stored */ });
   }
 
   redirectToWhatsApp(formData: FormData): void {
